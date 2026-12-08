@@ -67,9 +67,30 @@ export interface ValidationResult {
 export interface PRResult {
   action: string;
   pr_url: string;
+  pr_number?: number;
   branch: string;
-  fingerprint: string;
+  title?: string;
+  fingerprint?: string;
   body: string;
+}
+
+export interface PipelineRunRequest {
+  fixture_name?: string;
+  plan_content?: unknown;
+  llm_provider?: string;
+  dry_run?: boolean;
+  target_repo?: string;
+  target_branch?: string;
+  terraform_dir?: string;
+  plan_name?: string;
+}
+
+export interface ScanTargetRequest {
+  target_repo?: string;
+  target_branch?: string;
+  terraform_dir?: string;
+  llm_provider?: string;
+  dry_run?: boolean;
 }
 
 export interface PipelineRunRecord {

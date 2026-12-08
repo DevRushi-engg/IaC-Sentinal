@@ -4,15 +4,22 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { StatusDot } from "../ui/StatusDot";
-import { Activity, ShieldAlert, Cpu, Terminal, Sliders, ExternalLink } from "lucide-react";
-import { fetchHealth } from "@/lib/api";
+import { Activity, ShieldAlert, Terminal, Sliders, Menu, X } from "lucide-react";
+import { fetchHealth, getApiBaseUrl } from "@/lib/api";
 
 export function Navbar() {
   const pathname = usePathname();
   const [utcTime, setUtcTime] = useState("");
-  const [apiConnected, setApiConnected] = useState(true);
+  const [apiConnected, setApiConnected] = useState<boolean | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isLocalApi, setIsLocalApi] = useState(false);
 
   useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    setIsLocalApi(getApiBaseUrl().includes("localhost:8000"));
     const updateTime = () => {
       const now = new Date();
       setUtcTime(now.toISOString().replace("T", " ").substring(0, 19) + " UTC");
@@ -52,15 +59,34 @@ export function Navbar() {
             <span className="inline-block w-1 h-1 bg-[#e61919]" />
             SYS: IAC-SENTINAL-01
           </span>
-          <span className="hidden sm:inline">LOC: LAT 37.77 / LON -122.41</span>
+          <span className="hidden sm:inline">
+            ENV: {isLocalApi ? "LOCAL DEV" : "CLOUD EDGE"}
+          </span>
           <span className="hidden md:inline text-white/30">|</span>
-          <span className="hidden md:inline">IAC_ENGINE: TERRAFORM v1.7.0</span>
+          <span className="hidden md:inline">ENGINE: TERRAFORM + LLM</span>
         </div>
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2">
-            <StatusDot color={apiConnected ? "green" : "red"} size="sm" />
-            <span className={apiConnected ? "text-[#22c55e]" : "text-[#e61919]"}>
-              API {apiConnected ? "ONLINE :8000" : "DISCONNECTED"}
+            <StatusDot
+              color={apiConnected === null ? "amber" : apiConnected ? "green" : "red"}
+              size="sm"
+            />
+            <span
+              className={
+                apiConnected === null
+                  ? "text-[#f59e0b]"
+                  : apiConnected
+                  ? "text-[#22c55e]"
+                  : "text-[#e61919]"
+              }
+            >
+              {apiConnected === null
+                ? "API CHECKING..."
+                : apiConnected
+                ? isLocalApi
+                  ? "API ONLINE :8000"
+                  : "API ONLINE"
+                : "API DISCONNECTED"}
             </span>
           </div>
           <span className="text-white/30 hidden sm:inline">|</span>
@@ -114,18 +140,63 @@ export function Navbar() {
           </nav>
         </div>
 
-        {/* Quick actions */}
-        <div className="flex items-center gap-3">
+        {/* Quick actions & Mobile toggle */}
+        <div className="flex items-center gap-2 sm:gap-3">
           <Link
             href="/pipeline"
             className="flex items-center gap-2 px-3 py-1.5 bg-[#e61919] hover:bg-[#c91414] text-white text-xs font-mono font-semibold tracking-wider transition-colors border border-transparent shadow-[0_0_15px_rgba(230,25,25,0.3)]"
             style={{ borderRadius: "0px" }}
           >
             <Terminal className="w-3.5 h-3.5" />
-            <span>RUN PIPELINE</span>
+            <span className="hidden sm:inline">RUN PIPELINE</span>
+            <span className="sm:hidden">RUN</span>
           </Link>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={mobileMenuOpen}
+            className="md:hidden p-2 border border-white/15 bg-[#141414] text-[#eaeaea] hover:text-white hover:border-white/30 transition-colors"
+          >
+            {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+          </button>
         </div>
       </div>
+
+      {/* Mobile Navigation Drawer */}
+      {mobileMenuOpen && (
+        <nav
+          aria-label="Mobile Navigation"
+          className="md:hidden border-t border-white/[0.08] bg-[#0c0c0e] px-4 py-3 space-y-1.5"
+        >
+          {navLinks.map((item) => {
+            const Icon = item.icon;
+            const isActive =
+              pathname === item.href ||
+              (item.href !== "/" && pathname.startsWith(item.href));
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setMobileMenuOpen(false)}
+                className={`flex items-center gap-3 px-3 py-2.5 text-xs font-mono tracking-[0.08em] border transition-colors ${
+                  isActive
+                    ? "bg-[#1f1f23] text-white border-white/20"
+                    : "text-[#a1a1aa] border-white/5 hover:text-white hover:bg-[#141414]"
+                }`}
+              >
+                <Icon
+                  className={`w-4 h-4 ${
+                    isActive ? "text-[#e61919]" : "text-[#71717a]"
+                  }`}
+                />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      )}
     </header>
   );
 }

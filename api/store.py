@@ -1,138 +1,167 @@
 """
-In-memory store for MERIDIAN historical runs, drift reports, and live pipeline status.
-Pre-seeds realistic initial data from test fixtures so the dashboard looks alive immediately.
+SQLite-backed store for IaC Sentinal historical runs, drift reports, and live pipeline status.
 """
 from __future__ import annotations
-import datetime
-import json
+from contextlib import closing
+import sqlite3
+import threading
 import time
-import uuid
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from src.config import Config
-from src.drift_detector import DriftDetector
 from src.drift_model import RiskLevel
 from api.schemas import PipelineRunRecord
 
 
 class ReportStore:
-    def __init__(self):
-        self._runs: Dict[str, PipelineRunRecord] = {}
-        self._start_time = time.time()
-        self._seed_initial_data()
+    def __init__(self, db_path: Optional[Path] = None):
+        self.db_path: Path = Path(db_path) if db_path is not None else Config.DB_PATH
+        self._start_time: float = time.time()
+        self._lock = threading.RLock()
+        self._init_db()
 
-    def _seed_initial_data(self):
-        """Pre-populate sample historical runs using test fixtures."""
-        fixtures = [
-            ("multiple_changes_plan.json", "Production Multi-Service Drift", "mock", False),
-            ("update_plan.json", "Staging S3 Bucket Drift", "mock", True),
-            ("replace_plan.json", "Database RDS Security Group Replacement", "mock", True),
-            ("delete_plan.json", "Unauthorized IAM Role Deletion", "mock", True),
-        ]
+    def _connect(self) -> sqlite3.Connection:
+        return sqlite3.connect(
+            str(self.db_path),
+            timeout=30.0,
+            check_same_thread=False,
+        )
 
-        now = datetime.datetime.now(datetime.timezone.utc)
-        for i, (fname, label, provider, dry_run) in enumerate(fixtures):
-            fixture_path = Config.BASE_DIR / "tests" / "fixtures" / fname
-            if not fixture_path.exists():
-                continue
+    def _init_db(self) -> None:
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        with self._lock:
+            with closing(self._connect()) as conn:
+                with conn:
+                    conn.execute("PRAGMA journal_mode=WAL;")
+                    conn.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS pipeline_runs (
+                            id TEXT PRIMARY KEY,
+                            status TEXT NOT NULL,
+                            created_at TEXT NOT NULL,
+                            completed_at TEXT,
+                            plan_name TEXT NOT NULL,
+                            llm_provider TEXT NOT NULL,
+                            dry_run INTEGER NOT NULL,
+                            fingerprint TEXT,
+                            drifted_resources_count INTEGER NOT NULL DEFAULT 0,
+                            overall_risk TEXT,
+                            pr_action TEXT,
+                            record_json TEXT NOT NULL
+                        )
+                        """
+                    )
+                    conn.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_pipeline_runs_created_at "
+                        "ON pipeline_runs(created_at DESC)"
+                    )
 
-            try:
-                report = DriftDetector.detect_drift(fixture_path)
-                run_id = f"run-{uuid.uuid4().hex[:8]}"
-                created_time = (now - datetime.timedelta(hours=(i * 3 + 1), minutes=12 * i)).isoformat()
-                completed_time = (now - datetime.timedelta(hours=(i * 3 + 1), minutes=12 * i - 2)).isoformat()
+    @staticmethod
+    def _extract_columns(record: PipelineRunRecord) -> tuple:
+        fingerprint = record.drift_report.fingerprint if record.drift_report else None
+        drifted_count = (
+            record.drift_report.total_resources_drifted if record.drift_report else 0
+        )
+        overall_risk = (
+            record.drift_report.overall_risk.value if record.drift_report else None
+        )
+        pr_action = record.pr_result.get("action") if record.pr_result else None
+        record_json = record.model_dump_json()
+        return (
+            record.id,
+            record.status,
+            record.created_at,
+            record.completed_at,
+            record.plan_name,
+            record.llm_provider,
+            1 if record.dry_run else 0,
+            fingerprint,
+            drifted_count,
+            overall_risk,
+            pr_action,
+            record_json,
+        )
 
-                # Generate mock proposal
-                summary = f"Detected {report.total_resources_drifted} out-of-band drift changes in {fname}."
-                root_cause = "Out-of-band console modifications or ad-hoc CLI script executed in cloud environment."
-                recommended_action = "Review Terraform HCL updates to bring IaC state into parity with live cloud resources."
+    def add_run(self, record: PipelineRunRecord) -> None:
+        self.update_run(record)
 
-                from src.drift_model import LLMRemediationProposal, LLMProposalStatus, ValidationResult
-
-                proposal = LLMRemediationProposal(
-                    status=LLMProposalStatus.PROPOSED,
-                    summary=summary,
-                    root_cause_hypothesis=root_cause,
-                    risk=report.overall_risk,
-                    recommended_action=recommended_action,
-                    files_to_modify=["terraform/main.tf"],
-                    patch="""--- a/terraform/main.tf
-+++ b/terraform/main.tf
-@@ -10,3 +10,4 @@ resource "aws_s3_bucket" "demo" {
--  tags = { Environment = "Dev" }
-+  tags = { Environment = "Production", ManagedBy = "Meridian" }
- }""",
-                    confidence=0.96,
-                    requires_human_review=True,
-                )
-
-                validation = ValidationResult(
-                    format_pass=True,
-                    validate_pass=True,
-                    plan_pass=True,
-                    unexpected_destroy=(report.overall_risk == RiskLevel.CRITICAL),
-                    details="Deterministic validation executed with isolated sandbox terraform fmt & validate checks.",
-                    errors=["Unexpected resource destruction detected without explicit human approval"] if report.overall_risk == RiskLevel.CRITICAL else []
-                )
-
-                pr_result = {
-                    "action": "CREATED" if not validation.unexpected_destroy else "ABORTED_UNSAFE",
-                    "pr_url": f"https://github.com/DevRushi-engg/meridian/pull/{101 + i}",
-                    "branch": f"meridian/drift-{report.fingerprint[:8]}",
-                    "fingerprint": report.fingerprint,
-                    "body": f"## IaC Sentinal Drift Remediation\n\nAutomated remediation candidate for `{fname}`.\n\n### Risk: {report.overall_risk.value}"
-                }
-
-                record = PipelineRunRecord(
-                    id=run_id,
-                    status="SUCCESS" if validation.is_valid else "FAILED",
-                    created_at=created_time,
-                    completed_at=completed_time,
-                    plan_name=fname,
-                    llm_provider=provider,
-                    dry_run=dry_run,
-                    drift_report=report,
-                    proposal=proposal,
-                    validation=validation,
-                    pr_result=pr_result,
-                    logs=[
-                        f"Ingested {fname}",
-                        f"Detected {report.total_resources_drifted} drifted resources",
-                        f"Calculated overall risk: {report.overall_risk.value}",
-                        "Synthesized candidate remediation patch with isolated sandbox",
-                        f"Validation status: {'PASSED' if validation.is_valid else 'BLOCKED_BY_GUARDRAIL'}",
-                        f"PR generated: {pr_result['pr_url']}"
-                    ]
-                )
-                self._runs[run_id] = record
-            except Exception as e:
-                pass
-
-    def add_run(self, record: PipelineRunRecord):
-        self._runs[record.id] = record
-
-    def update_run(self, record: PipelineRunRecord):
-        self._runs[record.id] = record
+    def update_run(self, record: PipelineRunRecord) -> None:
+        cols = self._extract_columns(record)
+        with self._lock:
+            with closing(self._connect()) as conn:
+                with conn:
+                    conn.execute(
+                        """
+                        INSERT INTO pipeline_runs (
+                            id, status, created_at, completed_at, plan_name,
+                            llm_provider, dry_run, fingerprint,
+                            drifted_resources_count, overall_risk, pr_action,
+                            record_json
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(id) DO UPDATE SET
+                            status = excluded.status,
+                            created_at = excluded.created_at,
+                            completed_at = excluded.completed_at,
+                            plan_name = excluded.plan_name,
+                            llm_provider = excluded.llm_provider,
+                            dry_run = excluded.dry_run,
+                            fingerprint = excluded.fingerprint,
+                            drifted_resources_count = excluded.drifted_resources_count,
+                            overall_risk = excluded.overall_risk,
+                            pr_action = excluded.pr_action,
+                            record_json = excluded.record_json
+                        """,
+                        cols,
+                    )
 
     def get_run(self, run_id: str) -> Optional[PipelineRunRecord]:
-        return self._runs.get(run_id)
+        with self._lock:
+            with closing(self._connect()) as conn:
+                cur = conn.execute(
+                    "SELECT record_json FROM pipeline_runs WHERE id = ?",
+                    (run_id,),
+                )
+                row = cur.fetchone()
+                if not row:
+                    return None
+                return PipelineRunRecord.model_validate_json(row[0])
 
     def list_runs(self) -> List[PipelineRunRecord]:
-        return sorted(self._runs.values(), key=lambda r: r.created_at, reverse=True)
+        with self._lock:
+            with closing(self._connect()) as conn:
+                cur = conn.execute(
+                    "SELECT record_json FROM pipeline_runs ORDER BY created_at DESC"
+                )
+                rows = cur.fetchall()
+                return [PipelineRunRecord.model_validate_json(row[0]) for row in rows]
 
     def delete_run(self, run_id: str) -> bool:
-        if run_id in self._runs:
-            del self._runs[run_id]
-            return True
-        return False
+        with self._lock:
+            with closing(self._connect()) as conn:
+                with conn:
+                    cur = conn.execute(
+                        "DELETE FROM pipeline_runs WHERE id = ?",
+                        (run_id,),
+                    )
+                    return cur.rowcount > 0
 
     def get_stats(self) -> Dict[str, Any]:
-        runs = list(self._runs.values())
+        runs = self.list_runs()
         total_runs = len(runs)
-        drift_count = sum(r.drift_report.total_resources_drifted for r in runs if r.drift_report)
-        critical_count = sum(1 for r in runs if r.drift_report and r.drift_report.overall_risk == RiskLevel.CRITICAL)
-        pr_count = sum(1 for r in runs if r.pr_result and r.pr_result.get("action") == "CREATED")
+        drift_count = sum(
+            r.drift_report.total_resources_drifted for r in runs if r.drift_report
+        )
+        critical_count = sum(
+            1
+            for r in runs
+            if r.drift_report and r.drift_report.overall_risk == RiskLevel.CRITICAL
+        )
+        pr_count = sum(
+            1
+            for r in runs
+            if r.pr_result and r.pr_result.get("action") in ("CREATED", "CREATED_PR")
+        )
         uptime = time.time() - self._start_time
 
         return {

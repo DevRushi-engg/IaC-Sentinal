@@ -2,6 +2,8 @@ import {
   ConfigResponse,
   FixtureInfo,
   PipelineRunRecord,
+  PipelineRunRequest,
+  ScanTargetRequest,
   SystemStats,
 } from "./types";
 
@@ -109,12 +111,9 @@ export async function fetchFixtures(): Promise<FixtureInfo[]> {
   return res.json();
 }
 
-export async function triggerPipelineRun(params: {
-  fixture_name?: string;
-  plan_content?: any;
-  llm_provider?: string;
-  dry_run?: boolean;
-}): Promise<PipelineRunRecord> {
+export async function triggerPipelineRun(
+  params: PipelineRunRequest
+): Promise<PipelineRunRecord> {
   const res = await fetch(resolveApiUrl("/api/pipeline/run"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -123,9 +122,37 @@ export async function triggerPipelineRun(params: {
       plan_content: params.plan_content,
       llm_provider: params.llm_provider || "mock",
       dry_run: params.dry_run ?? true,
+      target_repo: params.target_repo,
+      target_branch: params.target_branch,
+      terraform_dir: params.terraform_dir,
+      plan_name: params.plan_name,
     }),
   });
-  if (!res.ok) throw new Error("Failed to trigger pipeline");
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Failed to trigger pipeline" }));
+    throw new Error(err.detail || "Failed to trigger pipeline");
+  }
+  return res.json();
+}
+
+export async function triggerTargetScan(
+  params: ScanTargetRequest
+): Promise<PipelineRunRecord> {
+  const res = await fetch(resolveApiUrl("/api/pipeline/scan-target"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      target_repo: params.target_repo,
+      target_branch: params.target_branch,
+      terraform_dir: params.terraform_dir,
+      llm_provider: params.llm_provider || "mock",
+      dry_run: params.dry_run ?? false,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Failed to trigger target scan" }));
+    throw new Error(err.detail || "Failed to trigger target scan");
+  }
   return res.json();
 }
 

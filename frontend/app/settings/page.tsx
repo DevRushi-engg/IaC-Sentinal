@@ -20,7 +20,9 @@ export default function SettingsPage() {
   const [config, setConfig] = useState<ConfigResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // Form states
   const [llmProvider, setLlmProvider] = useState("mock");
@@ -37,6 +39,7 @@ export default function SettingsPage() {
         setLlmProvider(data.llm_provider);
         setLlmModel(data.llm_model);
         setGithubRepo(data.github_repository);
+        setError(null);
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
@@ -44,6 +47,8 @@ export default function SettingsPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaving(true);
+    setSaveError(null);
     try {
       const updated = await updateConfig({
         llm_provider: llmProvider,
@@ -54,10 +59,15 @@ export default function SettingsPage() {
         ...(githubToken ? { github_token: githubToken } : {}),
       });
       setConfig(updated);
+      setGeminiKey("");
+      setOpenaiKey("");
+      setGithubToken("");
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } catch (err: any) {
-      alert(`Failed to save settings: ${err.message}`);
+      setSaveError(err?.message || "Failed to save settings.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -86,9 +96,19 @@ export default function SettingsPage() {
         {saved && (
           <div className="flex items-center gap-2 px-3 py-1.5 bg-[#22c55e]/15 border border-[#22c55e]/40 text-[#4ade80] text-xs font-mono">
             <Check className="w-4 h-4" />
-            <span>POLICIES UPDATED SUCCESSFULLY</span>
+            <span>POLICIES UPDATED FOR ACTIVE SESSION</span>
           </div>
         )}
+      </div>
+
+      {(error || saveError) && (
+        <div className="tactical-panel p-3.5 border-l-4 border-l-[#e61919] bg-[#1a0a0a] font-mono text-xs text-[#ff6666]">
+          <strong>CONFIGURATION ERROR:</strong> {error || saveError}
+        </div>
+      )}
+
+      <div className="tactical-panel p-3.5 border-l-4 border-l-[#f59e0b] bg-[#1a1409] font-mono text-xs text-[#fcd34d]">
+        <strong>RUNTIME SESSION SCOPE:</strong> Changes saved here update the active backend process in memory. For permanent persistence across restarts or Vercel serverless cold starts, set <code className="text-white">GEMINI_API_KEY</code>, <code className="text-white">OPENAI_API_KEY</code>, and <code className="text-white">GITHUB_TOKEN</code> in <code className="text-white">.env</code> or Vercel Environment Variables.
       </div>
 
       <form onSubmit={handleSave} className="space-y-6">
@@ -106,8 +126,11 @@ export default function SettingsPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 font-mono text-xs">
             <div className="space-y-1.5">
-              <label className="text-[10px] uppercase text-[#71717a]">ACTIVE PROVIDER</label>
+              <label htmlFor="settings-llm-provider" className="text-[10px] uppercase text-[#71717a] block">
+                ACTIVE PROVIDER
+              </label>
               <select
+                id="settings-llm-provider"
                 value={llmProvider}
                 onChange={(e) => setLlmProvider(e.target.value)}
                 className="w-full bg-[#0a0a0a] border border-white/10 text-white p-2.5 focus:border-[#e61919] outline-none"
@@ -119,8 +142,11 @@ export default function SettingsPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[10px] uppercase text-[#71717a]">MODEL IDENTIFIER</label>
+              <label htmlFor="settings-llm-model" className="text-[10px] uppercase text-[#71717a] block">
+                MODEL IDENTIFIER
+              </label>
               <input
+                id="settings-llm-model"
                 type="text"
                 value={llmModel}
                 onChange={(e) => setLlmModel(e.target.value)}
@@ -134,12 +160,15 @@ export default function SettingsPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 font-mono text-xs pt-2">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="text-[10px] uppercase text-[#71717a]">GEMINI API KEY</label>
-                <span className="text-[10px] text-[#22c55e]">
+                <label htmlFor="settings-gemini-key" className="text-[10px] uppercase text-[#71717a]">
+                  GEMINI API KEY
+                </label>
+                <span className={`text-[10px] ${config?.has_gemini_key ? "text-[#22c55e]" : "text-[#71717a]"}`}>
                   {config?.has_gemini_key ? "SET IN ENVIRONMENT" : "NOT CONFIGURED"}
                 </span>
               </div>
               <input
+                id="settings-gemini-key"
                 type="password"
                 value={geminiKey}
                 onChange={(e) => setGeminiKey(e.target.value)}
@@ -150,12 +179,15 @@ export default function SettingsPage() {
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="text-[10px] uppercase text-[#71717a]">OPENAI API KEY</label>
-                <span className="text-[10px] text-[#22c55e]">
+                <label htmlFor="settings-openai-key" className="text-[10px] uppercase text-[#71717a]">
+                  OPENAI API KEY
+                </label>
+                <span className={`text-[10px] ${config?.has_openai_key ? "text-[#22c55e]" : "text-[#71717a]"}`}>
                   {config?.has_openai_key ? "SET IN ENVIRONMENT" : "NOT CONFIGURED"}
                 </span>
               </div>
               <input
+                id="settings-openai-key"
                 type="password"
                 value={openaiKey}
                 onChange={(e) => setOpenaiKey(e.target.value)}
@@ -180,24 +212,30 @@ export default function SettingsPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 font-mono text-xs">
             <div className="space-y-1.5">
-              <label className="text-[10px] uppercase text-[#71717a]">TARGET REPOSITORY (OWNER/REPO)</label>
+              <label htmlFor="settings-github-repo" className="text-[10px] uppercase text-[#71717a] block">
+                TARGET REPOSITORY (OWNER/REPO)
+              </label>
               <input
+                id="settings-github-repo"
                 type="text"
                 value={githubRepo}
                 onChange={(e) => setGithubRepo(e.target.value)}
-                placeholder="DevRushi-engg/meridian"
+                placeholder="DevRushi-engg/IaC-Sentinal"
                 className="w-full bg-[#0a0a0a] border border-white/10 text-white p-2.5 focus:border-[#e61919] outline-none"
               />
             </div>
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="text-[10px] uppercase text-[#71717a]">GITHUB TOKEN (PAT)</label>
-                <span className="text-[10px] text-[#22c55e]">
+                <label htmlFor="settings-github-token" className="text-[10px] uppercase text-[#71717a]">
+                  GITHUB TOKEN (PAT)
+                </label>
+                <span className={`text-[10px] ${config?.has_github_token ? "text-[#22c55e]" : "text-[#71717a]"}`}>
                   {config?.has_github_token ? "SET IN ENVIRONMENT" : "NOT CONFIGURED"}
                 </span>
               </div>
               <input
+                id="settings-github-token"
                 type="password"
                 value={githubToken}
                 onChange={(e) => setGithubToken(e.target.value)}
@@ -256,10 +294,11 @@ export default function SettingsPage() {
         <div className="flex justify-end pt-2">
           <button
             type="submit"
-            className="px-6 py-2.5 bg-[#e61919] hover:bg-[#c91414] text-white font-mono text-xs font-bold tracking-[0.15em] uppercase flex items-center gap-2 shadow-[0_0_20px_rgba(230,25,25,0.3)] transition-all"
+            disabled={saving}
+            className="px-6 py-2.5 bg-[#e61919] hover:bg-[#c91414] disabled:opacity-50 text-white font-mono text-xs font-bold tracking-[0.15em] uppercase flex items-center gap-2 shadow-[0_0_20px_rgba(230,25,25,0.3)] transition-all"
           >
             <Save className="w-4 h-4" />
-            <span>SAVE CONFIGURATION</span>
+            <span>{saving ? "SAVING..." : "SAVE CONFIGURATION"}</span>
           </button>
         </div>
       </form>

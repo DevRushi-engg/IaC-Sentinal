@@ -17,15 +17,18 @@ class Config:
 
     # Project paths
     BASE_DIR: Path = BASE_DIR
-    TERRAFORM_DIR: Path = Path(os.getenv("MERIDIAN_TERRAFORM_DIR", BASE_DIR / "terraform"))
-    PROMPTS_DIR: Path = Path(os.getenv("MERIDIAN_PROMPTS_DIR", BASE_DIR / "prompts"))
-    LOGS_DIR: Path = Path(os.getenv("MERIDIAN_LOGS_DIR", BASE_DIR / "logs"))
+    TERRAFORM_DIR: Path = Path(os.getenv("MERIDIAN_TERRAFORM_DIR") or (BASE_DIR / "terraform"))
+    MERIDIAN_TERRAFORM_DIR: str = os.getenv("MERIDIAN_TERRAFORM_DIR", "")
+    PROMPTS_DIR: Path = Path(os.getenv("MERIDIAN_PROMPTS_DIR") or (BASE_DIR / "prompts"))
+    LOGS_DIR: Path = Path(os.getenv("MERIDIAN_LOGS_DIR") or (BASE_DIR / "logs"))
+    DB_PATH: Path = Path(os.getenv("MERIDIAN_DB_PATH") or str(LOGS_DIR / "iac_sentinal.db"))
 
     # GitHub Settings
     GITHUB_TOKEN: str = os.getenv("GITHUB_TOKEN", "")
+    TARGET_GITHUB_TOKEN: str = os.getenv("TARGET_GITHUB_TOKEN", "")
     GITHUB_REPOSITORY: str = os.getenv("GITHUB_REPOSITORY", "")  # e.g. "owner/repo"
     GITHUB_BASE_BRANCH: str = os.getenv("GITHUB_BASE_BRANCH", "main")
-    PR_BRANCH_PREFIX: str = os.getenv("PR_BRANCH_PREFIX", "meridian/drift")
+    PR_BRANCH_PREFIX: str = os.getenv("PR_BRANCH_PREFIX", "iac-sentinal/drift")
 
     # LLM Settings
     LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "gemini")  # "gemini" | "openai" | "mock"
@@ -68,6 +71,12 @@ class Config:
     CRITICAL_ACTIONS: Set[str] = {"delete", "replace"}
 
     @classmethod
+    def get_github_token(cls) -> str:
+        """Resolve GitHub token, preferring target-specific token."""
+        return cls.TARGET_GITHUB_TOKEN or cls.GITHUB_TOKEN
+
+    @classmethod
     def ensure_directories(cls) -> None:
         """Ensure necessary output and log directories exist."""
         cls.LOGS_DIR.mkdir(parents=True, exist_ok=True)
+        cls.DB_PATH.parent.mkdir(parents=True, exist_ok=True)

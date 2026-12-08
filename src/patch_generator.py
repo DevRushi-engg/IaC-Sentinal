@@ -6,7 +6,7 @@ from __future__ import annotations
 import shutil
 import tempfile
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional
 from src.config import Config
 from src.drift_model import LLMRemediationProposal
 from src.exceptions import PatchApplicationError
@@ -24,7 +24,20 @@ class PatchGenerator:
         temp_dir = Path(tempfile.mkdtemp(prefix="meridian_tf_"))
         try:
             if self.source_dir.exists():
-                shutil.copytree(self.source_dir, temp_dir, dirs_exist_ok=True)
+                shutil.copytree(
+                    self.source_dir,
+                    temp_dir,
+                    dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns(
+                        ".terraform",
+                        ".terraform.lock.hcl",
+                        "*.tfstate",
+                        "*.tfstate.*",
+                        "*.tfplan",
+                        "*.tfplan.json",
+                        "tf.plan",
+                    ),
+                )
             else:
                 temp_dir.mkdir(parents=True, exist_ok=True)
             return temp_dir
@@ -190,6 +203,28 @@ class PatchGenerator:
         if non_meta_lines and not target_file.exists():
             with open(target_file, "w", encoding="utf-8") as f:
                 f.writelines(non_meta_lines)
+
+    def get_patched_files_content(
+        self,
+        workspace: Path,
+        modified_files: List[Path],
+        repo_prefix: str = "terraform",
+    ) -> Dict[str, str]:
+        """Read patched files from workspace and map repo-relative paths to UTF-8 contents."""
+        patched: Dict[str, str] = {}
+        resolved_workspace = workspace.resolve()
+        prefix = repo_prefix.strip("/")
+        for file_path in modified_files:
+            resolved_file = file_path.resolve()
+            if not resolved_file.exists() or not resolved_file.is_file():
+                continue
+            try:
+                rel = resolved_file.relative_to(resolved_workspace).as_posix()
+            except ValueError:
+                continue
+            repo_rel = f"{prefix}/{rel}" if prefix else rel
+            patched[repo_rel] = resolved_file.read_text(encoding="utf-8")
+        return patched
 
     @staticmethod
     def cleanup_workspace(workspace: Path) -> None:

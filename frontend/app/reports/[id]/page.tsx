@@ -2,19 +2,17 @@
 
 import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import {
-  AlertTriangle,
   ArrowLeft,
+  Check,
   CheckCircle2,
-  Clock,
+  Copy,
   Cpu,
   ExternalLink,
   FileCode,
-  Flame,
   GitBranch,
   GitPullRequest,
-  Hash,
   Shield,
   ShieldAlert,
   Terminal,
@@ -34,12 +32,12 @@ export default function ReportDetailPage() {
 
 function ReportDetailPageContent() {
   const params = useParams();
-  const router = useRouter();
   const runId = params.id as string;
 
   const [record, setRecord] = useState<PipelineRunRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [copiedPatch, setCopiedPatch] = useState(false);
 
   useEffect(() => {
     if (!runId) return;
@@ -166,16 +164,44 @@ function ReportDetailPageContent() {
 
           {/* Unified Diff Viewer */}
           <div className="tactical-panel">
-            <div className="p-3 border-b border-white/[0.08] bg-[#0c0c0e] flex items-center justify-between text-xs font-mono">
+            <div className="p-3 border-b border-white/[0.08] bg-[#0c0c0e] flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
               <div className="flex items-center gap-2">
                 <FileCode className="w-4 h-4 text-[#3b82f6]" />
                 <span className="font-bold text-white tracking-wider">
                   CANDIDATE HCL REMEDIATION PATCH
                 </span>
               </div>
-              <span className="text-[10px] text-[#71717a]">
-                TARGET: {proposal?.files_to_modify.join(", ") || "terraform/main.tf"}
-              </span>
+              <div className="flex items-center gap-3">
+                <span className="text-[10px] text-[#71717a]">
+                  TARGET:{" "}
+                  {proposal?.files_to_modify && proposal.files_to_modify.length > 0
+                    ? proposal.files_to_modify.join(", ")
+                    : "None (Advisory / No File Modified)"}
+                </span>
+                {proposal?.patch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(proposal.patch);
+                      setCopiedPatch(true);
+                      setTimeout(() => setCopiedPatch(false), 2000);
+                    }}
+                    className="px-2 py-1 bg-[#141414] hover:bg-[#1f1f23] border border-white/10 text-[10px] text-[#eaeaea] flex items-center gap-1 transition-colors"
+                  >
+                    {copiedPatch ? (
+                      <>
+                        <Check className="w-3 h-3 text-[#22c55e]" />
+                        <span className="text-[#4ade80]">COPIED</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3 text-[#71717a]" />
+                        <span>COPY PATCH</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="p-4 bg-[#050505] font-mono text-xs overflow-x-auto leading-relaxed">

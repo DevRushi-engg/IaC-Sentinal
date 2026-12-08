@@ -14,6 +14,18 @@ class PipelineRunRequest(BaseModel):
     plan_content: Optional[Dict[str, Any]] = Field(default=None, description="Raw JSON object of terraform plan")
     llm_provider: Optional[str] = Field(default="mock", description="AI provider (mock, gemini, openai)")
     dry_run: bool = Field(default=True, description="Whether to simulate PR creation")
+    target_repo: Optional[str] = Field(default=None, description="Target GitHub repository owner/repo")
+    target_branch: Optional[str] = Field(default=None, description="Target GitHub base branch")
+    terraform_dir: Optional[str] = Field(default=None, description="Local Terraform directory path")
+    plan_name: Optional[str] = Field(default=None, description="Caller-supplied plan label")
+
+
+class ScanTargetRequest(BaseModel):
+    target_repo: Optional[str] = Field(default=None, description="Target GitHub repository owner/repo")
+    target_branch: Optional[str] = Field(default=None, description="Target GitHub base branch")
+    terraform_dir: Optional[str] = Field(default=None, description="Local Terraform workspace directory")
+    llm_provider: Optional[str] = Field(default="mock", description="AI provider (mock, gemini, openai)")
+    dry_run: bool = Field(default=False, description="Whether to simulate PR creation")
 
 
 class PipelineStageUpdate(BaseModel):

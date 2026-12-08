@@ -39,4 +39,12 @@ Thumbs.db
 # Agent & Documentation (local only)
 .agents/
 docs/
+.codex/
+.impeccable/
+
+# Local SQLite databases
+logs/*.db
+logs/*.db-wal
+logs/*.db-shm
+
 
