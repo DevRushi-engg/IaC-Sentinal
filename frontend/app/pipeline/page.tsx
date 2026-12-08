@@ -254,6 +254,11 @@ export default function PipelineRunnerPage() {
       setActiveRunId(record.id);
       setFinalRecord(record);
 
+      if (["SUCCESS", "FAILED", "NO_DRIFT", "QUARANTINED", "BLOCKED"].includes(record.status)) {
+        syncFromRecord(record);
+        return;
+      }
+
       // Start background polling safety net (handles Vercel serverless where WS may drop)
       startPollingFallback(record.id);
 

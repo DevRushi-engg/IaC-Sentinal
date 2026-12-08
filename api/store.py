@@ -29,33 +29,64 @@ class ReportStore:
         )
 
     def _init_db(self) -> None:
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        with self._lock:
-            with closing(self._connect()) as conn:
-                with conn:
-                    conn.execute("PRAGMA journal_mode=WAL;")
-                    conn.execute(
-                        """
-                        CREATE TABLE IF NOT EXISTS pipeline_runs (
-                            id TEXT PRIMARY KEY,
-                            status TEXT NOT NULL,
-                            created_at TEXT NOT NULL,
-                            completed_at TEXT,
-                            plan_name TEXT NOT NULL,
-                            llm_provider TEXT NOT NULL,
-                            dry_run INTEGER NOT NULL,
-                            fingerprint TEXT,
-                            drifted_resources_count INTEGER NOT NULL DEFAULT 0,
-                            overall_risk TEXT,
-                            pr_action TEXT,
-                            record_json TEXT NOT NULL
+        try:
+            self.db_path.parent.mkdir(parents=True, exist_ok=True)
+            with self._lock:
+                with closing(self._connect()) as conn:
+                    with conn:
+                        conn.execute("PRAGMA journal_mode=WAL;")
+                        conn.execute(
+                            """
+                            CREATE TABLE IF NOT EXISTS pipeline_runs (
+                                id TEXT PRIMARY KEY,
+                                status TEXT NOT NULL,
+                                created_at TEXT NOT NULL,
+                                completed_at TEXT,
+                                plan_name TEXT NOT NULL,
+                                llm_provider TEXT NOT NULL,
+                                dry_run INTEGER NOT NULL,
+                                fingerprint TEXT,
+                                drifted_resources_count INTEGER NOT NULL DEFAULT 0,
+                                overall_risk TEXT,
+                                pr_action TEXT,
+                                record_json TEXT NOT NULL
+                            )
+                            """
                         )
-                        """
-                    )
-                    conn.execute(
-                        "CREATE INDEX IF NOT EXISTS idx_pipeline_runs_created_at "
-                        "ON pipeline_runs(created_at DESC)"
-                    )
+                        conn.execute(
+                            "CREATE INDEX IF NOT EXISTS idx_pipeline_runs_created_at "
+                            "ON pipeline_runs(created_at DESC)"
+                        )
+        except (OSError, sqlite3.OperationalError):
+            # Fallback to writable /tmp directory on read-only serverless filesystems
+            self.db_path = Path("/tmp/iac_sentinal_logs/iac_sentinal.db")
+            self.db_path.parent.mkdir(parents=True, exist_ok=True)
+            with self._lock:
+                with closing(self._connect()) as conn:
+                    with conn:
+                        conn.execute("PRAGMA journal_mode=WAL;")
+                        conn.execute(
+                            """
+                            CREATE TABLE IF NOT EXISTS pipeline_runs (
+                                id TEXT PRIMARY KEY,
+                                status TEXT NOT NULL,
+                                created_at TEXT NOT NULL,
+                                completed_at TEXT,
+                                plan_name TEXT NOT NULL,
+                                llm_provider TEXT NOT NULL,
+                                dry_run INTEGER NOT NULL,
+                                fingerprint TEXT,
+                                drifted_resources_count INTEGER NOT NULL DEFAULT 0,
+                                overall_risk TEXT,
+                                pr_action TEXT,
+                                record_json TEXT NOT NULL
+                            )
+                            """
+                        )
+                        conn.execute(
+                            "CREATE INDEX IF NOT EXISTS idx_pipeline_runs_created_at "
+                            "ON pipeline_runs(created_at DESC)"
+                        )
 
     @staticmethod
     def _extract_columns(record: PipelineRunRecord) -> tuple:

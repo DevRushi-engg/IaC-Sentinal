@@ -24,7 +24,11 @@ class AuditLogger:
 
     def __init__(self, log_dir: Optional[Path] = None):
         self.log_dir = log_dir or Config.LOGS_DIR
-        self.log_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            self.log_dir.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            self.log_dir = Path("/tmp/iac_sentinal_logs")
+            self.log_dir.mkdir(parents=True, exist_ok=True)
         self.log_file = self.log_dir / "meridian_audit.jsonl"
 
     def log_event(self, event_type: str, payload: Dict[str, Any], level: str = "INFO") -> None:

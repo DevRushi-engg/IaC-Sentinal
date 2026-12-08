@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import datetime
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -396,6 +397,9 @@ async def run_pipeline_endpoint(request: PipelineRunRequest, background_tasks: B
         logs=[f"Run queued at {datetime.datetime.now(datetime.timezone.utc).isoformat()}"]
     )
     store.add_run(record)
+    if os.getenv("VERCEL") == "1":
+        await execute_pipeline_task(run_id, request)
+        return store.get_run(run_id) or record
     background_tasks.add_task(execute_pipeline_task, run_id, request)
     return record
 

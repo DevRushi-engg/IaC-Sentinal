@@ -11,6 +11,8 @@ from dotenv import load_dotenv
 load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+IS_SERVERLESS = os.getenv("VERCEL") == "1" or bool(os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
+DEFAULT_LOGS_DIR = Path("/tmp/iac_sentinal_logs") if IS_SERVERLESS else (BASE_DIR / "logs")
 
 class Config:
     """MERIDIAN Global Configuration Settings."""
@@ -20,7 +22,7 @@ class Config:
     TERRAFORM_DIR: Path = Path(os.getenv("MERIDIAN_TERRAFORM_DIR") or (BASE_DIR / "terraform"))
     MERIDIAN_TERRAFORM_DIR: str = os.getenv("MERIDIAN_TERRAFORM_DIR", "")
     PROMPTS_DIR: Path = Path(os.getenv("MERIDIAN_PROMPTS_DIR") or (BASE_DIR / "prompts"))
-    LOGS_DIR: Path = Path(os.getenv("MERIDIAN_LOGS_DIR") or (BASE_DIR / "logs"))
+    LOGS_DIR: Path = Path(os.getenv("MERIDIAN_LOGS_DIR") or str(DEFAULT_LOGS_DIR))
     DB_PATH: Path = Path(os.getenv("MERIDIAN_DB_PATH") or str(LOGS_DIR / "iac_sentinal.db"))
 
     # GitHub Settings
