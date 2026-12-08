@@ -53,9 +53,9 @@ export default function PipelineRunnerPage() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [targetRepo, setTargetRepo] = useState<string>("DevRushi-engg/vaultdrop");
   const [targetBranch, setTargetBranch] = useState<string>("main");
-  const [terraformDir, setTerraformDir] = useState<string>("/home/rushi/Desktop/vaultdrop-saas/terraform");
+  const [terraformDir, setTerraformDir] = useState<string>("");
   const [launchError, setLaunchError] = useState<string | null>(null);
-  const [llmProvider, setLlmProvider] = useState<string>("mock");
+  const [llmProvider, setLlmProvider] = useState<string>("gemini");
   const [dryRun, setDryRun] = useState<boolean>(true);
 
   // Execution state
@@ -208,11 +208,6 @@ export default function PipelineRunnerPage() {
     stopConnections();
     setLaunchError(null);
 
-    if (sourceMode === "live" && !terraformDir.trim()) {
-      setLaunchError("Local Terraform workspace directory is required for Live AWS Scan.");
-      return;
-    }
-
     setIsRunning(true);
     setCurrentStage(1);
     setProgress(5);
@@ -240,7 +235,7 @@ export default function PipelineRunnerPage() {
           ? await triggerTargetScan({
               target_repo: targetRepo.trim() || undefined,
               target_branch: targetBranch.trim() || undefined,
-              terraform_dir: terraformDir.trim(),
+              terraform_dir: terraformDir.trim() || undefined,
               llm_provider: llmProvider,
               dry_run: dryRun,
             })
