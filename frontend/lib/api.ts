@@ -31,8 +31,8 @@ export function getApiBaseUrl(): string {
     if (window.location.hostname === "localhost" && window.location.port === "3000") {
       return "http://localhost:8000";
     }
-    // Default production backend on AWS EC2 (HTTPS + WebSockets + Terraform CLI)
-    return "https://api.52.73.115.124.sslip.io";
+    // Under Vercel public routing rewrites, requests route through same domain
+    return "";
   }
 
   // 4. Default fallback for local build / server-side rendering
