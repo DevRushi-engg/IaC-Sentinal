@@ -102,6 +102,14 @@ class PatchGenerator:
         if patch_content.startswith("---") or "\n+++" in patch_content:
             self._apply_unified_diff(target_file, patch_content)
         else:
+            # Guard against LLM returning English prose instead of HCL
+            hcl_keywords = ("resource ", "variable ", "locals", "provider ", "data ", "output ", "terraform ", "module ")
+            if not any(kw in patch_content for kw in hcl_keywords):
+                audit_logger.log_event("PATCH_SKIPPED", {
+                    "reason": "Patch does not contain unified diff or valid HCL blocks",
+                    "target": target_file.name,
+                })
+                return
             # If it's a replacement HCL block / file content, write directly if target exists or is created
             with open(target_file, "w", encoding="utf-8") as f:
                 f.write(patch_content)

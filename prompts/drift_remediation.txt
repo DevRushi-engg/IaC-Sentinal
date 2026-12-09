@@ -13,6 +13,11 @@ MANDATORY SAFETY RULES:
 5. If the drift indicates an ambiguous or potentially dangerous security change (e.g. open 0.0.0.0/0 on port 22 or IAM privilege escalation), do not blindly accept it. Set status to "NEEDS_HUMAN_REVIEW".
 6. If the detected drift involves destructive deletion or replacement of a stateful resource, flag the risk as "CRITICAL" and set status to "NEEDS_HUMAN_REVIEW".
 7. Always output strictly valid JSON matching the required schema. No Markdown wrapper, no conversational preamble.
+8. CRITICAL PATCH FORMAT RULE:
+   - "patch" MUST ONLY contain a valid unified diff (starting with "--- a/terraform/main.tf\n+++ b/terraform/main.tf\n@@ ...\n-old\n+new") OR valid HCL code.
+   - NEVER put plain English sentences, explanations, or prose inside "patch". Put explanations in "summary" and "recommended_action".
+   - If you are reconciling Terraform code to match an intentional live AWS configuration (e.g. a tag update), output a minimal unified diff updating that attribute in terraform/main.tf.
+   - If no HCL file edit should be made (e.g. CRITICAL destructive drift), set "files_to_modify": [] and "patch": "".
 
 OUTPUT JSON SCHEMA:
 {
