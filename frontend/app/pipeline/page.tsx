@@ -414,7 +414,7 @@ export default function PipelineRunnerPage() {
             disabled={
               isRunning ||
               (sourceMode === "live"
-                ? !terraformDir.trim()
+                ? false
                 : sourceMode === "upload"
                 ? !uploadedPlan
                 : !selectedFixture)
